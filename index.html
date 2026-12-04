@@ -1,1 +1,711 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>2次関数 g(x) と定積分 h(t) の連動ビジュアライザー</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Inter & Noto Sans JP -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet">
+    <!-- KaTeX for crisp mathematical rendering -->
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css">
+    <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
+    <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/contrib/auto-render.min.js"></script>
+    <style>
+        body {
+            font-family: 'Inter', 'Noto Sans JP', sans-serif;
+            background-color: #f8fafc;
+            color: #0f172a;
+        }
+        /* Custom range slider styling */
+        input[type="range"] {
+            -webkit-appearance: none;
+            appearance: none;
+            height: 6px;
+            border-radius: 999px;
+            background: #e2e8f0;
+            outline: none;
+        }
+        input[type="range"]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 20px;
+            height: 20px;
+            border-radius: 50%;
+            cursor: pointer;
+            border: 2px solid #ffffff;
+            box-shadow: 0 2px 5px rgba(0, 0, 0, 0.2);
+            transition: transform 0.1s ease;
+        }
+        input[type="range"]::-webkit-slider-thumb:hover {
+            transform: scale(1.12);
+        }
+        #slider-a::-webkit-slider-thumb { background: #4f46e5; }
+        #slider-b::-webkit-slider-thumb { background: #0284c7; }
+        #slider-t::-webkit-slider-thumb { background: #d97706; }
 
+        /* Canvas container cursor */
+        .interactive-canvas {
+            cursor: ew-resize;
+            touch-action: none;
+        }
+    </style>
+</head>
+<body class="h-screen overflow-hidden flex flex-col bg-slate-50">
+
+    <!-- Compact Header -->
+    <header class="bg-white border-b border-slate-200 shrink-0 shadow-sm">
+        <div class="max-w-[1600px] mx-auto px-4 py-2.5 flex items-center justify-between gap-3">
+            <div class="flex items-center gap-2.5 min-w-0">
+                <div class="w-8 h-8 rounded-lg bg-indigo-600 text-white flex items-center justify-center font-bold text-base shadow-sm shrink-0">
+                    ∫
+                </div>
+                <div class="truncate">
+                    <h1 class="text-base sm:text-lg font-bold text-slate-900 tracking-tight truncate">
+                        2次関数と定積分の動的ビジュアライザー
+                        <span class="hidden md:inline text-xs font-normal text-slate-500 ml-2">
+                            $g(x) = ax^2 + b \ (a>0, b>0)$ と $h(t) = \int_t^{t+1} g(x)\,dx$
+                        </span>
+                    </h1>
+                </div>
+            </div>
+            <div class="flex items-center gap-2 shrink-0">
+                <button id="btn-play" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold bg-amber-500 hover:bg-amber-600 active:bg-amber-700 text-white shadow-sm transition">
+                    <span id="play-icon">▶</span>
+                    <span id="play-text">再生</span>
+                </button>
+                <button id="btn-min" class="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800 text-white shadow-sm transition" title="h(t)が最小となる t = -0.5 へ移動">
+                    <span>最小値 ($t=-0.5$)</span>
+                </button>
+                <button id="btn-reset" class="px-2.5 py-1.5 rounded-lg text-xs sm:text-sm font-medium bg-slate-100 hover:bg-slate-200 text-slate-700 transition">
+                    リセット
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- Main 100vh 2-Column Content: [Left: Vertical Sliders a, b, t] | [Right: ① Graph g(x)] -->
+    <main class="flex-1 min-h-0 max-w-[1600px] w-full mx-auto p-3 sm:p-4 grid grid-cols-1 lg:grid-cols-[300px_1fr] gap-3 sm:gap-4">
+
+        <!-- Column 1 (Left): Vertical Sliders for a, b, t -->
+        <aside class="bg-white rounded-2xl border border-slate-200 shadow-sm p-3.5 flex flex-col justify-between gap-3 min-h-0 overflow-y-auto">
+            <div class="space-y-3">
+                <div class="text-xs font-bold text-slate-500 uppercase tracking-wider border-b border-slate-100 pb-1.5">
+                    パラメータ操作
+                </div>
+
+                <!-- Parameter a -->
+                <div class="bg-slate-50 rounded-xl p-3 border border-slate-200/80">
+                    <div class="flex items-center justify-between mb-1.5">
+                        <label for="slider-a" class="text-xs font-bold text-slate-700 flex items-center gap-1.5">
+                            <span class="w-2 h-2 rounded-full bg-indigo-600"></span>
+                            係数 $a$
+                        </label>
+                        <span id="val-a" class="font-mono text-xs font-bold text-indigo-700 bg-indigo-50 px-2 py-0.5 rounded border border-indigo-200">
+                            1.0
+                        </span>
+                    </div>
+                    <input id="slider-a" type="range" min="0.1" max="3.0" step="0.1" value="1.0" class="w-full">
+                    <div class="flex justify-between text-[10px] text-slate-400 mt-1 font-mono">
+                        <span>0.1</span>
+                        <span>1.5</span>
+                        <span>3.0</span>
+                    </div>
+                </div>
+
+                <!-- Parameter b -->
+                <div class="bg-slate-50 rounded-xl p-3 border border-slate-200/80">
+                    <div class="flex items-center justify-between mb-1.5">
+                        <label for="slider-b" class="text-xs font-bold text-slate-700 flex items-center gap-1.5">
+                            <span class="w-2 h-2 rounded-full bg-sky-600"></span>
+                            定数項 $b$
+                        </label>
+                        <span id="val-b" class="font-mono text-xs font-bold text-sky-700 bg-sky-50 px-2 py-0.5 rounded border border-sky-200">
+                            1.0
+                        </span>
+                    </div>
+                    <input id="slider-b" type="range" min="0.1" max="5.0" step="0.1" value="1.0" class="w-full">
+                    <div class="flex justify-between text-[10px] text-slate-400 mt-1 font-mono">
+                        <span>0.1</span>
+                        <span>2.5</span>
+                        <span>5.0</span>
+                    </div>
+                </div>
+
+                <!-- Variable t -->
+                <div class="bg-amber-50/70 rounded-xl p-3 border border-amber-200/90">
+                    <div class="flex items-center justify-between mb-1.5">
+                        <label for="slider-t" class="text-xs font-bold text-slate-800 flex items-center gap-1.5">
+                            <span class="w-2 h-2 rounded-full bg-amber-500"></span>
+                            積分の下端 $t$
+                        </label>
+                        <span id="val-t" class="font-mono text-xs font-bold text-amber-800 bg-amber-100 px-2 py-0.5 rounded border border-amber-300">
+                            -1.50
+                        </span>
+                    </div>
+                    <input id="slider-t" type="range" min="-4.0" max="3.0" step="0.05" value="-1.5" class="w-full">
+                    <div class="flex justify-between text-[10px] text-slate-500 mt-1 font-mono">
+                        <span>-4.0</span>
+                        <span class="text-emerald-700 font-semibold">-0.5</span>
+                        <span>3.0</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Compact Live Readout Summary -->
+            <div class="bg-slate-50 rounded-xl p-3 border border-slate-200/80 space-y-1.5 text-xs">
+                <div class="flex justify-between items-center">
+                    <span class="text-slate-500">左端 $g(t)$</span>
+                    <span id="live-gt" class="font-mono font-bold text-rose-600">3.25</span>
+                </div>
+                <div class="flex justify-between items-center">
+                    <span class="text-slate-500">右端 $g(t+1)$</span>
+                    <span id="live-gt1" class="font-mono font-bold text-blue-600">1.25</span>
+                </div>
+                <div class="border-t border-slate-200 pt-1.5 flex justify-between items-center">
+                    <span class="font-semibold text-slate-700">積分値 $h(t)$</span>
+                    <span id="live-ht" class="font-mono font-bold text-sm text-teal-700">1.83</span>
+                </div>
+                <div class="flex justify-between items-center">
+                    <span class="text-slate-500">最小値 $h(-0.5)$</span>
+                    <span id="live-hmin" class="font-mono font-semibold text-emerald-700">1.08</span>
+                </div>
+            </div>
+        </aside>
+
+        <!-- Column 2 (Right): ① Graph y = g(x) -->
+        <section class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden flex flex-col min-h-0">
+            <div class="px-3.5 py-2.5 border-b border-slate-100 flex items-center justify-between bg-slate-50/80 shrink-0">
+                <div class="min-w-0">
+                    <h2 class="text-sm font-bold text-slate-800 flex items-center gap-1.5 truncate">
+                        <span class="inline-block w-2.5 h-2.5 rounded-sm bg-indigo-600 shrink-0"></span>
+                        <span>① $y = g(x) = ax^2 + b$</span>
+                    </h2>
+                    <p class="text-[11px] text-slate-500 truncate">
+                        区間 $[t, t+1]$ の面積 $= h(t)$（ドラッグ移動可）
+                    </p>
+                </div>
+                <span class="text-xs font-mono bg-indigo-50 text-indigo-700 px-2 py-0.5 rounded-md border border-indigo-100 font-semibold shrink-0 ml-2">
+                    面積 $h(t)$ = <span id="badge-area">1.83</span>
+                </span>
+            </div>
+            <div class="relative flex-1 min-h-0 w-full bg-white">
+                <canvas id="canvas-g" class="w-full h-full block interactive-canvas"></canvas>
+            </div>
+        </section>
+
+    </main>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            // Render KaTeX static math elements
+            if (window.renderMathInElement) {
+                renderMathInElement(document.body, {
+                    delimiters: [
+                        { left: '$$', right: '$$', display: true },
+                        { left: '$', right: '$', display: false }
+                    ],
+                    throwOnError: false
+                });
+            }
+
+            // State
+            const state = {
+                a: 1.0,
+                b: 1.0,
+                t: -1.5,
+                isPlaying: false,
+                playDirection: 1,
+                lastTimestamp: null
+            };
+
+            // DOM Elements
+            const sliderA = document.getElementById('slider-a');
+            const sliderB = document.getElementById('slider-b');
+            const sliderT = document.getElementById('slider-t');
+            const valA = document.getElementById('val-a');
+            const valB = document.getElementById('val-b');
+            const valT = document.getElementById('val-t');
+
+            const badgeArea = document.getElementById('badge-area');
+            const liveGt = document.getElementById('live-gt');
+            const liveGt1 = document.getElementById('live-gt1');
+            const liveHt = document.getElementById('live-ht');
+            const liveHmin = document.getElementById('live-hmin');
+
+            const btnPlay = document.getElementById('btn-play');
+            const playIcon = document.getElementById('play-icon');
+            const playText = document.getElementById('play-text');
+            const btnMin = document.getElementById('btn-min');
+            const btnReset = document.getElementById('btn-reset');
+
+            const canvasG = document.getElementById('canvas-g');
+            const ctxG = canvasG.getContext('2d');
+
+            // Mathematical helper functions
+            function g(x) {
+                return state.a * x * x + state.b;
+            }
+
+            function h(t) {
+                return state.a * (t * t + t + 1 / 3) + state.b;
+            }
+
+            function hMin() {
+                return state.a / 12 + state.b;
+            }
+
+            // Coordinate system configuration
+            const domainG = { xMin: -4.5, xMax: 4.5, yMin: -0.8, yMax: 16.0 };
+
+            function getPadding() {
+                return { top: 24, right: 24, bottom: 36, left: 44 };
+            }
+
+            function toCanvasX(val, domain, width, pad) {
+                const plotW = width - pad.left - pad.right;
+                return pad.left + ((val - domain.xMin) / (domain.xMax - domain.xMin)) * plotW;
+            }
+
+            function toCanvasY(val, domain, height, pad) {
+                const plotH = height - pad.top - pad.bottom;
+                return height - pad.bottom - ((val - domain.yMin) / (domain.yMax - domain.yMin)) * plotH;
+            }
+
+            function toMathX(px, domain, width, pad) {
+                const plotW = width - pad.left - pad.right;
+                return domain.xMin + ((px - pad.left) / plotW) * (domain.xMax - domain.xMin);
+            }
+
+            // Setup high-DPI canvas sizing
+            function resizeCanvas(canvas) {
+                const rect = canvas.parentElement.getBoundingClientRect();
+                const dpr = window.devicePixelRatio || 1;
+                canvas.width = Math.round(rect.width * dpr);
+                canvas.height = Math.round(rect.height * dpr);
+                const ctx = canvas.getContext('2d');
+                ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+                return { width: rect.width, height: rect.height };
+            }
+
+            // Draw grid and axes shared helper
+            function drawGridAndAxes(ctx, domain, width, height, pad, xLabel, yLabel) {
+                ctx.clearRect(0, 0, width, height);
+
+                // Background
+                ctx.fillStyle = '#ffffff';
+                ctx.fillRect(0, 0, width, height);
+
+                const x0 = toCanvasX(0, domain, width, pad);
+                const y0 = toCanvasY(0, domain, height, pad);
+
+                // Grid lines
+                ctx.lineWidth = 1;
+                ctx.strokeStyle = '#f1f5f9';
+
+                // Vertical grid lines (step 1)
+                for (let x = Math.ceil(domain.xMin); x <= Math.floor(domain.xMax); x++) {
+                    const cx = toCanvasX(x, domain, width, pad);
+                    ctx.beginPath();
+                    ctx.moveTo(cx, pad.top);
+                    ctx.lineTo(cx, height - pad.bottom);
+                    ctx.stroke();
+                }
+
+                // Horizontal grid lines (step 2)
+                for (let y = 0; y <= Math.floor(domain.yMax); y += 2) {
+                    const cy = toCanvasY(y, domain, height, pad);
+                    ctx.beginPath();
+                    ctx.moveTo(pad.left, cy);
+                    ctx.lineTo(width - pad.right, cy);
+                    ctx.stroke();
+                }
+
+                // Axes
+                ctx.strokeStyle = '#64748b';
+                ctx.lineWidth = 1.5;
+
+                // X-axis
+                ctx.beginPath();
+                ctx.moveTo(pad.left, y0);
+                ctx.lineTo(width - pad.right, y0);
+                ctx.stroke();
+
+                // Y-axis
+                ctx.beginPath();
+                ctx.moveTo(x0, pad.top);
+                ctx.lineTo(x0, height - pad.bottom);
+                ctx.stroke();
+
+                // Axis Arrows
+                ctx.fillStyle = '#64748b';
+                // X arrow
+                ctx.beginPath();
+                ctx.moveTo(width - pad.right + 5, y0);
+                ctx.lineTo(width - pad.right - 3, y0 - 3.5);
+                ctx.lineTo(width - pad.right - 3, y0 + 3.5);
+                ctx.closePath();
+                ctx.fill();
+                // Y arrow
+                ctx.beginPath();
+                ctx.moveTo(x0, pad.top - 5);
+                ctx.lineTo(x0 - 3.5, pad.top + 3);
+                ctx.lineTo(x0 + 3.5, pad.top + 3);
+                ctx.closePath();
+                ctx.fill();
+
+                // Axis Labels
+                ctx.font = '600 12px Inter, sans-serif';
+                ctx.fillStyle = '#475569';
+                ctx.textAlign = 'left';
+                ctx.fillText(xLabel, width - pad.right + 7, y0 + 4);
+                ctx.textAlign = 'center';
+                ctx.fillText(yLabel, x0, pad.top - 9);
+
+                // Tick numbers
+                ctx.font = '11px Inter, sans-serif';
+                ctx.fillStyle = '#94a3b8';
+
+                // X ticks
+                ctx.textAlign = 'center';
+                for (let x = Math.ceil(domain.xMin); x <= Math.floor(domain.xMax); x++) {
+                    if (x === 0) continue;
+                    const cx = toCanvasX(x, domain, width, pad);
+                    ctx.fillText(x.toString(), cx, y0 + 15);
+                }
+
+                // Y ticks
+                ctx.textAlign = 'right';
+                for (let y = 2; y <= Math.floor(domain.yMax); y += 2) {
+                    const cy = toCanvasY(y, domain, height, pad);
+                    ctx.fillText(y.toString(), x0 - 7, cy + 4);
+                }
+
+                // Origin 'O'
+                ctx.textAlign = 'right';
+                ctx.fillText('O', x0 - 6, y0 + 14);
+            }
+
+            // Draw Graph: y = g(x) and shaded definite integral
+            function drawGraphG() {
+                const { width, height } = resizeCanvas(canvasG);
+                const pad = getPadding();
+                drawGridAndAxes(ctxG, domainG, width, height, pad, 'x', 'y');
+
+                const y0 = toCanvasY(0, domainG, height, pad);
+                const t = state.t;
+                const t1 = t + 1;
+
+                // Clip to plot area so curves don't overflow top
+                ctxG.save();
+                ctxG.beginPath();
+                ctxG.rect(pad.left, pad.top, width - pad.left - pad.right, height - pad.top - pad.bottom);
+                ctxG.clip();
+
+                // 1. Shaded region under g(x) from x = t to x = t + 1
+                const grad = ctxG.createLinearGradient(0, pad.top, 0, y0);
+                grad.addColorStop(0, 'rgba(79, 70, 229, 0.36)');
+                grad.addColorStop(1, 'rgba(79, 70, 229, 0.14)');
+                ctxG.fillStyle = grad;
+
+                ctxG.beginPath();
+                const startPx = toCanvasX(t, domainG, width, pad);
+                const endPx = toCanvasX(t1, domainG, width, pad);
+                ctxG.moveTo(startPx, y0);
+
+                const steps = 60;
+                for (let i = 0; i <= steps; i++) {
+                    const xVal = t + (i / steps);
+                    const yVal = g(xVal);
+                    ctxG.lineTo(
+                        toCanvasX(xVal, domainG, width, pad),
+                        toCanvasY(yVal, domainG, height, pad)
+                    );
+                }
+                ctxG.lineTo(endPx, y0);
+                ctxG.closePath();
+                ctxG.fill();
+
+                // 2. Vertical dashed boundary lines at x = t and x = t + 1
+                const yGt = toCanvasY(g(t), domainG, height, pad);
+                const yGt1 = toCanvasY(g(t1), domainG, height, pad);
+
+                // Left boundary (x = t, rose)
+                ctxG.save();
+                ctxG.setLineDash([4, 3]);
+                ctxG.strokeStyle = '#e11d48';
+                ctxG.lineWidth = 1.8;
+                ctxG.beginPath();
+                ctxG.moveTo(startPx, y0);
+                ctxG.lineTo(startPx, yGt);
+                ctxG.stroke();
+                ctxG.restore();
+
+                // Right boundary (x = t + 1, blue)
+                ctxG.save();
+                ctxG.setLineDash([4, 3]);
+                ctxG.strokeStyle = '#2563eb';
+                ctxG.lineWidth = 1.8;
+                ctxG.beginPath();
+                ctxG.moveTo(endPx, y0);
+                ctxG.lineTo(endPx, yGt1);
+                ctxG.stroke();
+                ctxG.restore();
+
+                // 3. Plot parabola y = g(x) = ax^2 + b
+                ctxG.strokeStyle = '#4f46e5';
+                ctxG.lineWidth = 2.8;
+                ctxG.beginPath();
+                const curveSteps = 200;
+                for (let i = 0; i <= curveSteps; i++) {
+                    const xVal = domainG.xMin + (i / curveSteps) * (domainG.xMax - domainG.xMin);
+                    const yVal = g(xVal);
+                    const cx = toCanvasX(xVal, domainG, width, pad);
+                    const cy = toCanvasY(yVal, domainG, height, pad);
+                    if (i === 0) ctxG.moveTo(cx, cy);
+                    else ctxG.lineTo(cx, cy);
+                }
+                ctxG.stroke();
+
+                // 4. Points (t, g(t)) and (t+1, g(t+1))
+                // Left point
+                ctxG.fillStyle = '#e11d48';
+                ctxG.beginPath();
+                ctxG.arc(startPx, yGt, 5, 0, Math.PI * 2);
+                ctxG.fill();
+                ctxG.strokeStyle = '#ffffff';
+                ctxG.lineWidth = 1.5;
+                ctxG.stroke();
+
+                // Right point
+                ctxG.fillStyle = '#2563eb';
+                ctxG.beginPath();
+                ctxG.arc(endPx, yGt1, 5, 0, Math.PI * 2);
+                ctxG.fill();
+                ctxG.strokeStyle = '#ffffff';
+                ctxG.lineWidth = 1.5;
+                ctxG.stroke();
+
+                // 5. Area Label inside/above shaded region
+                const midX = toCanvasX(t + 0.5, domainG, width, pad);
+                const midCurveY = toCanvasY(g(t + 0.5), domainG, height, pad);
+                const areaText = `h(t)=${h(t).toFixed(2)}`;
+                ctxG.font = 'bold 12px Inter, sans-serif';
+                const textWidth = ctxG.measureText(areaText).width;
+
+                // Place label neatly inside the shaded strip if tall enough, otherwise just above
+                const stripHeight = y0 - midCurveY;
+                const labelY = stripHeight > 36 ? y0 - stripHeight * 0.42 : Math.max(pad.top + 18, midCurveY - 14);
+
+                ctxG.fillStyle = 'rgba(255, 255, 255, 0.92)';
+                ctxG.beginPath();
+                ctxG.roundRect(midX - textWidth / 2 - 6, labelY - 11, textWidth + 12, 20, 6);
+                ctxG.fill();
+                ctxG.strokeStyle = 'rgba(79, 70, 229, 0.35)';
+                ctxG.lineWidth = 1;
+                ctxG.stroke();
+
+                ctxG.fillStyle = '#3730a3';
+                ctxG.textAlign = 'center';
+                ctxG.fillText(areaText, midX, labelY + 3);
+
+                ctxG.restore(); // End clip
+
+                // 6. Interval bracket [t, t+1] on x-axis
+                ctxG.strokeStyle = '#d97706';
+                ctxG.lineWidth = 3.5;
+                ctxG.beginPath();
+                ctxG.moveTo(startPx, y0);
+                ctxG.lineTo(endPx, y0);
+                ctxG.stroke();
+
+                // t and t+1 markers on x-axis
+                ctxG.font = 'bold 11px Inter, sans-serif';
+                ctxG.fillStyle = '#e11d48';
+                ctxG.textAlign = 'center';
+                ctxG.fillText('t', startPx, y0 + 27);
+
+                ctxG.fillStyle = '#2563eb';
+                ctxG.fillText('t+1', endPx, y0 + 27);
+
+                // Vertex marker (0, b)
+                const x0 = toCanvasX(0, domainG, width, pad);
+                const yb = toCanvasY(state.b, domainG, height, pad);
+                ctxG.fillStyle = '#0284c7';
+                ctxG.beginPath();
+                ctxG.arc(x0, yb, 4, 0, Math.PI * 2);
+                ctxG.fill();
+            }
+
+            // Update UI text readouts
+            function updateUI() {
+                valA.textContent = state.a.toFixed(1);
+                valB.textContent = state.b.toFixed(1);
+                valT.textContent = state.t.toFixed(2);
+
+                sliderA.value = state.a;
+                sliderB.value = state.b;
+                sliderT.value = state.t;
+
+                const gtVal = g(state.t);
+                const gt1Val = g(state.t + 1);
+                const htVal = h(state.t);
+                const hminVal = hMin();
+
+                badgeArea.textContent = htVal.toFixed(2);
+
+                liveGt.textContent = gtVal.toFixed(2);
+                liveGt1.textContent = gt1Val.toFixed(2);
+                liveHt.textContent = htVal.toFixed(2);
+                liveHmin.textContent = hminVal.toFixed(2);
+
+                drawGraphG();
+            }
+
+            // Slider event listeners
+            sliderA.addEventListener('input', (e) => {
+                state.a = parseFloat(e.target.value);
+                updateUI();
+            });
+
+            sliderB.addEventListener('input', (e) => {
+                state.b = parseFloat(e.target.value);
+                updateUI();
+            });
+
+            sliderT.addEventListener('input', (e) => {
+                stopAnimation();
+                state.t = parseFloat(e.target.value);
+                updateUI();
+            });
+
+            // Animation controls
+            function startAnimation() {
+                if (state.isPlaying) return;
+                state.isPlaying = true;
+                state.lastTimestamp = null;
+                playIcon.textContent = '⏸';
+                playText.textContent = '停止';
+                btnPlay.classList.replace('bg-amber-500', 'bg-slate-700');
+                btnPlay.classList.replace('hover:bg-amber-600', 'hover:bg-slate-800');
+                requestAnimationFrame(animationLoop);
+            }
+
+            function stopAnimation() {
+                state.isPlaying = false;
+                playIcon.textContent = '▶';
+                playText.textContent = '再生';
+                btnPlay.classList.replace('bg-slate-700', 'bg-amber-500');
+                btnPlay.classList.replace('hover:bg-slate-800', 'hover:bg-amber-600');
+            }
+
+            function animationLoop(timestamp) {
+                if (!state.isPlaying) return;
+                if (!state.lastTimestamp) state.lastTimestamp = timestamp;
+                const dt = (timestamp - state.lastTimestamp) / 1000;
+                state.lastTimestamp = timestamp;
+
+                const speed = 1.4; // units of t per second
+                state.t += state.playDirection * speed * dt;
+
+                if (state.t >= 3.0) {
+                    state.t = 3.0;
+                    state.playDirection = -1;
+                } else if (state.t <= -4.0) {
+                    state.t = -4.0;
+                    state.playDirection = 1;
+                }
+
+                updateUI();
+                requestAnimationFrame(animationLoop);
+            }
+
+            btnPlay.addEventListener('click', () => {
+                if (state.isPlaying) stopAnimation();
+                else startAnimation();
+            });
+
+            btnMin.addEventListener('click', () => {
+                stopAnimation();
+                state.t = -0.5;
+                updateUI();
+            });
+
+            btnReset.addEventListener('click', () => {
+                stopAnimation();
+                state.a = 1.0;
+                state.b = 1.0;
+                state.t = -1.5;
+                updateUI();
+            });
+
+            // Interactive Canvas Dragging (Mouse & Touch) for scrubbing t
+            function attachCanvasScrubber(canvas, domain, isLeftGraph) {
+                let isDragging = false;
+
+                function handlePointer(clientX) {
+                    const rect = canvas.getBoundingClientRect();
+                    const px = clientX - rect.left;
+                    const pad = getPadding();
+                    let mathX = toMathX(px, domain, rect.width, pad);
+                    // On the left graph, dragging centers the [t, t+1] interval around cursor
+                    if (isLeftGraph) {
+                        mathX = mathX - 0.5;
+                    }
+                    // Clamp to slider range [-4.0, 3.0] and snap lightly to 0.05
+                    const clamped = Math.max(-4.0, Math.min(3.0, mathX));
+                    state.t = Math.round(clamped * 20) / 20;
+                    updateUI();
+                }
+
+                canvas.addEventListener('mousedown', (e) => {
+                    stopAnimation();
+                    isDragging = true;
+                    handlePointer(e.clientX);
+                });
+
+                window.addEventListener('mousemove', (e) => {
+                    if (!isDragging) return;
+                    handlePointer(e.clientX);
+                });
+
+                window.addEventListener('mouseup', () => {
+                    isDragging = false;
+                });
+
+                canvas.addEventListener('touchstart', (e) => {
+                    stopAnimation();
+                    isDragging = true;
+                    if (e.touches.length > 0) {
+                        handlePointer(e.touches[0].clientX);
+                    }
+                }, { passive: true });
+
+                canvas.addEventListener('touchmove', (e) => {
+                    if (!isDragging) return;
+                    if (e.touches.length > 0) {
+                        handlePointer(e.touches[0].clientX);
+                    }
+                }, { passive: true });
+
+                window.addEventListener('touchend', () => {
+                    isDragging = false;
+                });
+            }
+
+            attachCanvasScrubber(canvasG, domainG, true);
+
+            // Responsive resize listener
+            window.addEventListener('resize', () => {
+                updateUI();
+            });
+
+            // Initial render
+            updateUI();
+        });
+    </script>
+</body>
+</html>
